@@ -735,14 +735,8 @@ frappe.ui.form.on("BOM", {
 		frm.set_value("process_loss_qty", qty);
 	},
 
-	is_phantom_bom(frm) {
-		if (frm.doc.docstatus === 0) {
-			frm.doc.item = "";
-			frm.doc.uom = "";
-			frm.doc.quantity = 1;
-			frm.doc.items = undefined;
-			frm.refresh();
-		}
+	is_phantom_bom() {
+		// Preserve the existing BOM item data when this flag changes.
 	},
 });
 
