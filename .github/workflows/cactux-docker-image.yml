@@ -1,6 +1,9 @@
 name: Publish CactuX ERPNext image
 
 on:
+  push:
+    tags:
+      - 'cactux-image/*'
   workflow_dispatch:
     inputs:
       image_tag:
@@ -19,12 +22,12 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'CactuX1/erpnext' && github.ref == 'refs/heads/version-16'
+    if: github.repository == 'CactuX1/erpnext' && (github.ref == 'refs/heads/version-16' || startsWith(github.ref, 'refs/tags/cactux-image/'))
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
       IMAGE_NAME: cactuxcz/erpnext
-      IMAGE_TAG: ${{ inputs.image_tag }}
+      IMAGE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.image_tag }}
       FRAPPE_REF: v16.62.1
       FRAPPE_DOCKER_COMMIT: 857aa914a63dbce09da3bd75a2fb19a03fabc9c5
       SOURCE_SHA: ${{ github.sha }}
@@ -33,6 +36,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Validate release source branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin version-16:refs/remotes/origin/version-16
+          git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/version-16 || {
+            echo 'Release commit must be present in version-16.' >&2
+            exit 1
+          }
 
       - name: Validate release version and source
         id: release
@@ -57,6 +70,10 @@ jobs:
               raise SystemExit('Unable to determine a stable ERPNext version')
           version = versions[0]
           tag = os.environ['IMAGE_TAG']
+          if tag.startswith('cactux-image/'):
+              tag = tag.removeprefix('cactux-image/')
+              with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
+                  env_file.write(f'IMAGE_TAG={tag}\n')
           if not re.fullmatch(re.escape(version) + r'-cactux\.[1-9][0-9]*', tag):
               raise SystemExit(f'Image tag must have the form {version}-cactux.N, with N >= 1')
           if not Path('erpnext/bom_update_v2/doctype/bom_update_tool_v2/bom_update_tool_v2.py').is_file():
