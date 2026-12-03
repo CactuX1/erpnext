@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-NAMESPACE = "cactux"
+NAMESPACE = "cactuxcz"
 REPOSITORY = "erpnext"
 HUB = "https://hub.docker.com"
 
