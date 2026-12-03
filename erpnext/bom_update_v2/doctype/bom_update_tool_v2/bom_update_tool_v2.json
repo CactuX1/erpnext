@@ -1,0 +1,69 @@
+{
+ "actions": [],
+ "allow_copy": 1,
+ "creation": "2026-04-16 00:00:00.000000",
+ "description": "Version-aware BOM replacement tool. Every impacted parent BOM is copied into a new version instead of being rewritten in place.",
+ "doctype": "DocType",
+ "document_type": "Other",
+ "engine": "InnoDB",
+ "field_order": [
+  "replace_bom_section",
+  "current_bom",
+  "new_bom",
+  "replace"
+ ],
+ "fields": [
+  {
+   "fieldname": "replace_bom_section",
+   "fieldtype": "Section Break",
+   "label": "Replace BOM"
+  },
+  {
+   "description": "Submitted and active BOM that will be replaced in impacted parent BOM versions.",
+   "fieldname": "current_bom",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Current BOM",
+   "options": "BOM",
+   "reqd": 1
+  },
+  {
+   "description": "Submitted and active BOM that will be used in the newly created parent BOM versions.",
+   "fieldname": "new_bom",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "New BOM",
+   "options": "BOM",
+   "reqd": 1
+  },
+  {
+   "fieldname": "replace",
+   "fieldtype": "Button",
+   "label": "Replace"
+  }
+ ],
+ "hide_toolbar": 1,
+ "icon": "branch",
+ "idx": 1,
+ "in_create": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-04-16 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BOM Update V2",
+ "name": "BOM Update Tool V2",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Manufacturing Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

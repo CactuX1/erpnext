@@ -5,6 +5,7 @@ Projects
 Selling
 Setup
 Manufacturing
+BOM Update V2
 Stock
 Support
 Utilities

@@ -1731,6 +1731,7 @@ def get_bom_items_as_dict(
 	include_non_stock_items=False,
 	fetch_qty_in_stock_uom=True,
 	ignore_permissions=True,
+	force_phantom=False,
 ):
 	if not ignore_permissions:
 		frappe.has_permission("BOM", "read", doc=bom, throw=True)
@@ -1811,7 +1812,7 @@ def get_bom_items_as_dict(
 
 		query = query.format(
 			table="BOM Item",
-			where_conditions="or bom_item.is_phantom_item)",
+			where_conditions=")",
 			is_stock_item=is_stock_item,
 			qty_field="stock_qty" if fetch_qty_in_stock_uom else "qty",
 			select_columns=f""", bom_item.rate, bom_item.uom, bom_item.conversion_factor, bom_item.source_warehouse,
@@ -1834,9 +1835,11 @@ def get_bom_items_as_dict(
 			key = (item.item_code, item.operation)
 
 		stock_qty = item.pop("stock_qty")
-		if item.get("is_phantom_item"):
+		child_bom_no = item.get("bom_no")
+		child_is_phantom = child_bom_no and frappe.db.get_value("BOM", child_bom_no, "is_phantom_bom")
+		if child_is_phantom:
 			data = get_bom_items_as_dict(
-				item.get("bom_no"),
+				child_bom_no,
 				company,
 				qty=stock_qty,
 				fetch_exploded=fetch_exploded,

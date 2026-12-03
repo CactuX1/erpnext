@@ -195,6 +195,12 @@ class TestStockReconciliation(ERPNextTestSuite, StockTestMixin):
 		self.assertEqual(
 			get_difference_account("Opening Stock", "_Test Company 1"), "Temporary Opening - _TC1"
 		)
+		self.assertEqual(
+			frappe.db.get_value("Item", "_Test Stock Reco Item", "item_group"), items[0]["item_group"]
+		)
+		self.assertEqual(
+			frappe.db.get_value("Item", "_Test Stock Reco Item", "stock_uom"), items[0]["stock_uom"]
+		)
 
 	def test_stock_reco_for_serialized_item(self):
 		to_delete_records = []

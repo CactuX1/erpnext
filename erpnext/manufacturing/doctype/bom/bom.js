@@ -333,7 +333,7 @@ frappe.ui.form.on("BOM", {
 			return "";
 		});
 
-		if (!frm.is_new() && frm.doc.docstatus < 2) {
+		if (!frm.is_new() && frm.doc.docstatus === 0) {
 			frm.add_custom_button(
 				__("Update Cost"),
 				function () {
@@ -736,11 +736,13 @@ frappe.ui.form.on("BOM", {
 	},
 
 	is_phantom_bom(frm) {
-		frm.doc.item = "";
-		frm.doc.uom = "";
-		frm.doc.quantity = 1;
-		frm.doc.items = undefined;
-		frm.refresh();
+		if (frm.doc.docstatus === 0) {
+			frm.doc.item = "";
+			frm.doc.uom = "";
+			frm.doc.quantity = 1;
+			frm.doc.items = undefined;
+			frm.refresh();
+		}
 	},
 });
 

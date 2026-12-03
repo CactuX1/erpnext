@@ -211,15 +211,8 @@ class MasterProductionSchedule(Document):
 		return self._bom_materials[bom_no]
 
 	def get_cumulative_lead_time(self, item_code, bom_no, qty):
-		own_time = get_own_lead_time(self._lead_times.get(item_code), qty, bool(bom_no))
-		if not bom_no:
-			return own_time
-
-		component_times = [
-			self.get_cumulative_lead_time(row.item_code, row.bom_no, qty * flt(row.qty_per_unit))
-			for row in self.get_bom_materials(bom_no)
-		]
-		return own_time + max(component_times, default=0)
+		lead_time = self._lead_times.get(item_code)
+		return flt(lead_time.no_of_shift) if lead_time else 0
 
 	def get_demand_data(self):
 		sales_order_data = self.get_sales_orders_data()

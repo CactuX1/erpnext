@@ -63,6 +63,9 @@ frappe.query_reports["Work Order Consumed Materials"] = {
 		if (column.fieldname == "raw_material_name" && data && data.extra_consumed_qty > 0) {
 			value = `<div style="color:red">${value}</div>`;
 		}
+		if (column.fieldname == "raw_material_name" && data && data.transferred_qty < data.required_qty) {
+			value = `<div style="color:red">${value}</div>`;
+		}
 
 		return value;
 	},

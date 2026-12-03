@@ -1525,6 +1525,18 @@ class StockReconciliation(StockController):
 
 		return previous_sle[0] if previous_sle else frappe._dict()
 
+	def get_items_for(self, warehouse, item_group=None, item_code=None):
+		self.items = []
+		for item in get_items(
+			warehouse=warehouse,
+			posting_date=self.posting_date,
+			posting_time=self.posting_time,
+			company=self.company,
+			item_code=item_code,
+			item_group=item_group,
+		):
+			self.append("items", item)
+
 	def submit(self):
 		if len(self.items) > 100:
 			# the background job loads the document from the database, so save the current version
@@ -1579,6 +1591,7 @@ def get_items(
 	company: str,
 	item_code: str | None = None,
 	ignore_empty_stock: bool | str | int = False,
+	item_group: str | None = None,
 ):
 	frappe.has_permission("Stock Reconciliation", "write", throw=True)
 	frappe.has_permission("Item", "read", throw=True)
@@ -1590,13 +1603,13 @@ def get_items(
 	ignore_empty_stock = cint(ignore_empty_stock)
 	items = []
 	if item_code and warehouse:
-		items = get_item_and_warehouses(item_code, warehouse)
+		items = get_item_and_warehouses(item_code, warehouse, item_group=item_group)
 
 	if not item_code:
-		items = get_items_for_stock_reco(warehouse, company)
+		items = get_items_for_stock_reco(warehouse, company, item_group=item_group)
 
 	res = []
-	itemwise_batch_data = get_itemwise_batch(warehouse, posting_date, company, item_code, posting_time)
+	itemwise_batch_data = get_itemwise_batch(warehouse, posting_date, company, item_code, posting_time, item_group)
 
 	for d in items:
 		if (d.item_code, d.warehouse) in itemwise_batch_data:
@@ -1631,30 +1644,62 @@ def get_items(
 	return res
 
 
-def get_item_and_warehouses(item_code, warehouse):
+def get_item_and_warehouses(item_code, warehouse, item_group=None):
 	from frappe.utils.nestedset import get_descendants_of
 
+	item = frappe.get_cached_doc("Item", item_code)
+
+	if item_group and not is_item_in_item_group(item_code, item_group):
+		return []
+
 	items = []
-	stock_uom = frappe.get_cached_value("Item", item_code, "stock_uom")
+	base_item = frappe._dict(
+		{
+			"item_code": item.name,
+			"item_name": item.item_name,
+			"item_group": item.item_group,
+			"stock_uom": item.stock_uom,
+			"has_serial_no": item.has_serial_no,
+			"has_batch_no": item.has_batch_no,
+		}
+	)
+
 	if frappe.get_cached_value("Warehouse", warehouse, "is_group"):
 		childrens = get_descendants_of("Warehouse", warehouse, ignore_permissions=True, order_by="lft")
 		for ch_warehouse in childrens:
-			items.append(
-				frappe._dict({"item_code": item_code, "warehouse": ch_warehouse, "stock_uom": stock_uom})
-			)
+			items.append(frappe._dict({**base_item, "warehouse": ch_warehouse}))
 	else:
-		items = [frappe._dict({"item_code": item_code, "warehouse": warehouse, "stock_uom": stock_uom})]
+		items = [frappe._dict({**base_item, "warehouse": warehouse})]
 
 	return items
 
 
-def get_items_for_stock_reco(warehouse, company):
+def get_items_for_stock_reco(warehouse, company, item_group=None):
 	lft, rgt = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt"])
+
+	item_group_condition = ""
+	params = [lft, rgt]
+
+	if item_group:
+		if not frappe.db.exists("Item Group", item_group):
+			frappe.throw(_("Item Group {0} does not exist.").format(bold(item_group)))
+
+		item_group_lft, item_group_rgt = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"])
+		item_group_condition = """
+			and exists(
+				select 1
+				from `tabItem Group` ig
+				where ig.name = i.item_group
+					and ig.lft >= %s
+					and ig.rgt <= %s
+			)
+		"""
+		params.extend([item_group_lft, item_group_rgt])
+
 	items = frappe.db.sql(
 		f"""
 		select
-			i.name as item_code, i.item_name, bin.warehouse as warehouse, i.has_serial_no, i.has_batch_no,
-			i.stock_uom
+			i.name as item_code, i.item_name, i.item_group, i.stock_uom, bin.warehouse as warehouse, i.has_serial_no, i.has_batch_no
 		from
 			`tabBin` bin, `tabItem` i
 		where
@@ -1663,17 +1708,22 @@ def get_items_for_stock_reco(warehouse, company):
 			and i.is_stock_item = 1
 			and i.has_variants = 0
 			and exists(
-				select name from `tabWarehouse` where lft >= {lft} and rgt <= {rgt} and name = bin.warehouse and is_group = 0
+				select name from `tabWarehouse` where lft >= %s and rgt <= %s and name = bin.warehouse and is_group = 0
 			)
+			{item_group_condition}
 	""",
+		params,
 		as_dict=1,
 	)
 
+	item_default_params = [lft, rgt, company]
+	if item_group:
+		item_default_params.extend([item_group_lft, item_group_rgt])
+
 	items += frappe.db.sql(
-		"""
+		f"""
 		select
-			i.name as item_code, i.item_name, id.default_warehouse as warehouse, i.has_serial_no,
-			i.has_batch_no, i.stock_uom
+			i.name as item_code, i.item_name, i.item_group, i.stock_uom, id.default_warehouse as warehouse, i.has_serial_no, i.has_batch_no
 		from
 			`tabItem` i, `tabItem Default` id
 		where
@@ -1685,9 +1735,10 @@ def get_items_for_stock_reco(warehouse, company):
 			and i.has_variants = 0
 			and IFNULL(i.disabled, 0) = 0
 			and id.company = %s
-		group by i.name
+			{item_group_condition}
+		group by i.name, id.default_warehouse
 	""",
-		(lft, rgt, company),
+		item_default_params,
 		as_dict=1,
 	)
 
@@ -1713,6 +1764,7 @@ def get_item_data(row, qty, valuation_rate, serial_no=None):
 		"warehouse": row.warehouse,
 		"qty": qty,
 		"item_name": row.item_name,
+		"item_group": row.get("item_group") or frappe.get_cached_value("Item", row.item_code, "item_group"),
 		"valuation_rate": valuation_rate,
 		"current_qty": qty,
 		"current_valuation_rate": valuation_rate,
@@ -1723,7 +1775,7 @@ def get_item_data(row, qty, valuation_rate, serial_no=None):
 	}
 
 
-def get_itemwise_batch(warehouse, posting_date, company, item_code=None, posting_time=None):
+def get_itemwise_batch(warehouse, posting_date, company, item_code=None, posting_time=None, item_group=None):
 	from erpnext.stock.report.batch_wise_balance_history.batch_wise_balance_history import execute
 
 	itemwise_batch_data = {}
@@ -1736,6 +1788,8 @@ def get_itemwise_batch(warehouse, posting_date, company, item_code=None, posting
 
 	if item_code:
 		filters.item_code = item_code
+	if item_group:
+		filters.item_group = item_group
 
 	columns, data = execute(filters)
 
@@ -1755,6 +1809,21 @@ def get_itemwise_batch(warehouse, posting_date, company, item_code=None, posting
 		)
 
 	return itemwise_batch_data
+
+
+def is_item_in_item_group(item_code, item_group):
+	if not frappe.db.exists("Item Group", item_group):
+		frappe.throw(_("Item Group {0} does not exist.").format(bold(item_group)))
+
+	item_group_lft, item_group_rgt = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"])
+	item_lft, item_rgt = frappe.db.get_value(
+		"Item Group",
+		frappe.db.get_value("Item", item_code, "item_group"),
+		["lft", "rgt"],
+	)
+
+	return bool(item_lft >= item_group_lft and item_rgt <= item_group_rgt)
+
 
 
 def get_row_stock_value_difference(voucher_type: str, voucher_no: str, voucher_detail_no: str):
