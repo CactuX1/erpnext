@@ -1,0 +1,184 @@
+name: Publish CactuX ERPNext image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Docker image tag (for example 16.62.0-cactux.1)'
+        required: true
+        default: '16.62.0-cactux.1'
+        type: string
+
+permissions:
+  contents: write
+
+# Serialize releases from this repository so two runs cannot claim the same tag.
+concurrency:
+  group: cactux-erpnext-docker-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'CactuX1/erpnext' && github.ref == 'refs/heads/version-16'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      IMAGE_NAME: cactux/erpnext
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      FRAPPE_REF: v16.62.1
+      FRAPPE_DOCKER_COMMIT: 857aa914a63dbce09da3bd75a2fb19a03fabc9c5
+      SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out selected release commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate release version and source
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast
+          import os
+          import re
+          from pathlib import Path
+
+          tree = ast.parse(Path('erpnext/__init__.py').read_text())
+          versions = [
+              node.value.value for node in tree.body
+              if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == '__version__' for target in node.targets)
+              and isinstance(node.value, ast.Constant)
+              and isinstance(node.value.value, str)
+          ]
+          if len(versions) != 1 or not re.fullmatch(r'\d+\.\d+\.\d+', versions[0]):
+              raise SystemExit('Unable to determine a stable ERPNext version')
+          version = versions[0]
+          tag = os.environ['IMAGE_TAG']
+          if not re.fullmatch(re.escape(version) + r'-cactux\.[1-9][0-9]*', tag):
+              raise SystemExit(f'Image tag must have the form {version}-cactux.N, with N >= 1')
+          if not Path('erpnext/bom_update_v2/doctype/bom_update_tool_v2/bom_update_tool_v2.py').is_file():
+              raise SystemExit('The selected source does not contain the CactuX BOM Update V2 changes')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'erpnext_version={version}\n')
+              output.write(f'git_tag=cactux-image/{tag}\n')
+          PY
+
+      - name: Check Docker Hub repository and tag
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python3 scripts/dockerhub_release.py check
+
+      - name: Create or validate immutable release Git tag
+        env:
+          RELEASE_GIT_TAG: ${{ steps.release.outputs.git_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_ref="refs/tags/${RELEASE_GIT_TAG}"
+          if git ls-remote --exit-code --refs origin "$remote_ref" >/dev/null 2>&1; then
+            git fetch --force origin "${remote_ref}:${remote_ref}"
+            existing=$(git rev-parse "${remote_ref}^{commit}")
+            if [ "$existing" != "$SOURCE_SHA" ]; then
+              echo 'Existing release Git tag refers to another commit.' >&2
+              exit 1
+            fi
+          else
+            # Distinguish an absent tag from an inaccessible remote.
+            git ls-remote --exit-code origin HEAD >/dev/null
+            git tag "$RELEASE_GIT_TAG" "$SOURCE_SHA"
+            git push origin "$remote_ref"
+          fi
+          printf 'Release source: %s (%s)\n' "$RELEASE_GIT_TAG" "$SOURCE_SHA"
+
+      - name: Check out official Frappe Docker builder
+        uses: actions/checkout@v4
+        with:
+          repository: frappe/frappe_docker
+          ref: 857aa914a63dbce09da3bd75a2fb19a03fabc9c5
+          path: .frappe-docker
+          persist-credentials: false
+
+      - name: Prepare app manifest
+        env:
+          RELEASE_GIT_TAG: ${{ steps.release.outputs.git_tag }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          Path('.frappe-docker/apps.json').write_text(
+              json.dumps([{'url': 'https://github.com/CactuX1/erpnext', 'branch': os.environ['RELEASE_GIT_TAG']}]) + '\n',
+              encoding='utf-8',
+          )
+          PY
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Recheck Docker tag before publishing
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python3 scripts/dockerhub_release.py check
+
+      - name: Build and publish multi-platform image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .frappe-docker
+          file: .frappe-docker/images/layered/Containerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          build-args: |
+            FRAPPE_IMAGE_PREFIX=frappe
+            FRAPPE_PATH=https://github.com/frappe/frappe
+            FRAPPE_BRANCH=${{ env.FRAPPE_REF }}
+            CACHE_BUST=${{ env.SOURCE_SHA }}-${{ env.IMAGE_TAG }}
+          secret-files: |
+            apps_json=.frappe-docker/apps.json
+          labels: |
+            org.opencontainers.image.source=https://github.com/CactuX1/erpnext
+            org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
+            org.opencontainers.image.version=${{ env.IMAGE_TAG }}
+            io.cactux.erpnext.upstream-version=${{ steps.release.outputs.erpnext_version }}
+            io.cactux.frappe.ref=${{ env.FRAPPE_REF }}
+            io.cactux.frappe-docker.revision=${{ env.FRAPPE_DOCKER_COMMIT }}
+          cache-from: type=gha,scope=cactux-erpnext-v16
+          cache-to: type=gha,mode=max,scope=cactux-erpnext-v16
+
+      - name: Verify published manifest and record digest
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          EXPECTED_DIGEST: ${{ steps.build.outputs.digest }}
+          RELEASE_GIT_TAG: ${{ steps.release.outputs.git_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/dockerhub_release.py verify
+          {
+            echo '### CactuX ERPNext image published'
+            echo "- Image: \`${IMAGE_NAME}:${IMAGE_TAG}\`"
+            echo "- Digest: \`${EXPECTED_DIGEST}\`"
+            echo "- Source commit: \`${SOURCE_SHA}\`"
+            echo "- Git tag: \`${RELEASE_GIT_TAG}\`"
+            echo "- Frappe: \`${FRAPPE_REF}\`"
+            echo '- Platforms: `linux/amd64`, `linux/arm64`'
+          } >> "$GITHUB_STEP_SUMMARY"
