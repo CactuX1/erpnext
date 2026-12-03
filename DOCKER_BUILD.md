@@ -5,7 +5,7 @@ Workflow [Publish CactuX ERPNext image](.github/workflows/cactux-docker-image.ym
 ## První nastavení
 
 1. Sloučit migrační větev do `version-16` a ve fork repozitáři nastavit `version-16` jako výchozí. GitHub zobrazí ruční spuštění workflow až po jeho přítomnosti ve výchozí větvi. Workflow odmítá spouštění z jiných větví.
-2. V Docker Hubu vytvořit nebo zpřístupnit repozitář `cactux/erpnext`. Účet a token musejí mít právo tento repozitář číst a zapisovat do něj.
+2. V Docker Hubu vytvořit nebo zpřístupnit repozitář `cactuxcz/erpnext`. Účet a token musejí mít právo tento repozitář číst a zapisovat do něj.
 3. V Docker Hubu v nastavení repozitáře zapnout **immutable tags** pro release tagy. Pro volbu „Specific tags are immutable“ použít pravidlo:
 
    ```text
@@ -15,7 +15,7 @@ Workflow [Publish CactuX ERPNext image](.github/workflows/cactux-docker-image.ym
    Workflow kontroluje, že pravidlo odpovídá vydávanému tagu. Serverová neměnnost je důležitá i pro souběžné pokusy o push mimo tento workflow. Podrobnosti jsou v [dokumentaci Docker Hubu](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/).
 4. Ve forku v **Settings → Secrets and variables → Actions** vytvořit repository secrets:
    - `DOCKERHUB_USERNAME` – Docker Hub uživatelské jméno.
-   - `DOCKERHUB_TOKEN` – Docker Hub osobní přístupový token s oprávněním číst a zapisovat `cactux/erpnext` a číst nastavení repozitáře a tagů.
+   - `DOCKERHUB_TOKEN` – Docker Hub osobní přístupový token s oprávněním číst a zapisovat `cactuxcz/erpnext` a číst nastavení repozitáře a tagů.
 
 Token nevkládat do kódu ani do vstupního pole workflow. Repo musí povolit GitHub Actions a výchozí `GITHUB_TOKEN` musí mít oprávnění k zápisu obsahu pro vytvoření release Git tagu.
 
@@ -24,7 +24,7 @@ Token nevkládat do kódu ani do vstupního pole workflow. Repo musí povolit Gi
 1. Otevřít **Actions → Publish CactuX ERPNext image → Run workflow** a vybrat `version-16`.
 2. Zadat image tag, např. `16.62.0-cactux.1`. Další vlastní vydání na stejném základu mohou být `16.62.0-cactux.2`, `16.62.0-cactux.3` atd. Základ před `-cactux.` musí odpovídat `__version__` v ERPNext; interní verze aplikace se nemění.
 3. Workflow ověří oprávnění, neměnnost a dostupnost Docker tagu a vytvoří Git tag `cactux-image/16.62.0-cactux.1` na vybraném commitu. Použije [oficiální Frappe Docker layered Containerfile](https://github.com/frappe/frappe_docker/blob/main/images/layered/Containerfile) a `apps.json` předané jako BuildKit secret.
-4. Po buildu publikuje `cactux/erpnext:16.62.0-cactux.1`, ověří obě architektury i digest a uvede image, digest a zdrojový commit v souhrnu běhu. Tag `latest` nemění.
+4. Po buildu publikuje `cactuxcz/erpnext:16.62.0-cactux.1`, ověří obě architektury i digest a uvede image, digest a zdrojový commit v souhrnu běhu. Tag `latest` nemění.
 
 Workflow používá Frappe `v16.62.1` a ověřený commit `frappe_docker` uvedený v jeho konfiguraci. Při změně základu ERPNext je nutné samostatně ověřit a aktualizovat kompatibilní verzi Frappe a image `frappe/base` a `frappe/build`.
 
