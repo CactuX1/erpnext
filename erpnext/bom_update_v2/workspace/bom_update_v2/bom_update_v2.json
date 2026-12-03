@@ -1,0 +1,79 @@
+{
+ "charts": [],
+ "content": "[{\"id\":\"hdr-bom-update-v2\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>BOM Versioning Tools</b></span>\",\"col\":12}},{\"id\":\"sc-bom-update-tool-v2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BOM Update Tool V2\",\"col\":4}},{\"id\":\"sc-bom-update-log-v2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BOM Update Log V2\",\"col\":4}}]",
+ "creation": "2026-04-16 00:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "branch",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "BOM Update V2",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Tools",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "BOM Update Tool V2",
+   "link_count": 0,
+   "link_to": "BOM Update Tool V2",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Logs",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "BOM Update Log V2",
+   "link_count": 0,
+   "link_to": "BOM Update Log V2",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-04-16 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BOM Update V2",
+ "name": "BOM Update V2",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 18.0,
+ "shortcuts": [
+  {
+   "label": "BOM Update Tool V2",
+   "link_to": "BOM Update Tool V2",
+   "type": "DocType"
+  },
+  {
+   "label": "BOM Update Log V2",
+   "link_to": "BOM Update Log V2",
+   "type": "DocType"
+  }
+ ],
+ "title": "BOM Update V2"
+}

@@ -138,6 +138,19 @@ frappe.ui.form.on("Stock Reconciliation", {
 				options: "Item",
 			},
 			{
+				label: "Item Group",
+				fieldname: "item_group",
+				fieldtype: "Link",
+				options: "Item Group",
+				get_query: function () {
+					return {
+						filters: {
+							is_group: 0,
+						},
+					};
+				},
+			},
+			{
 				label: __("Ignore Empty Stock"),
 				fieldname: "ignore_empty_stock",
 				fieldtype: "Check",
@@ -155,6 +168,7 @@ frappe.ui.form.on("Stock Reconciliation", {
 						posting_time: frm.doc.posting_time,
 						company: frm.doc.company,
 						item_code: data.item_code,
+						item_group: data.item_group,
 						ignore_empty_stock: data.ignore_empty_stock,
 					},
 					callback: function (r) {
