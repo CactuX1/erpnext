@@ -1812,7 +1812,8 @@ def get_bom_items_as_dict(
 
 		query = query.format(
 			table="BOM Item",
-			where_conditions=")",
+			where_conditions="""or exists (select 1 from `tabBOM` child_bom
+				where child_bom.name = bom_item.bom_no and child_bom.is_phantom_bom = 1))""",
 			is_stock_item=is_stock_item,
 			qty_field="stock_qty" if fetch_qty_in_stock_uom else "qty",
 			select_columns=f""", bom_item.rate, bom_item.uom, bom_item.conversion_factor, bom_item.source_warehouse,
