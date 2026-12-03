@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      IMAGE_NAME: cactux/erpnext
+      IMAGE_NAME: cactuxcz/erpnext
       IMAGE_TAG: ${{ inputs.image_tag }}
       FRAPPE_REF: v16.62.1
       FRAPPE_DOCKER_COMMIT: 857aa914a63dbce09da3bd75a2fb19a03fabc9c5
